@@ -15,38 +15,48 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # The binfmt image docker/setup-qemu-action ran, pinned by digest.
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        env:
+          BINFMT_IMAGE: docker.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+        run: docker run --rm --privileged "$BINFMT_IMAGE" --install all
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        run: |
+          docker buildx create --use --name builder --driver docker-container
+          docker buildx inspect --bootstrap
 
       - name: Login to Docker Hub
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          username: tabulario
-          password: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+        env:
+          DOCKERHUB_ACCESS_TOKEN: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+        run: echo "$DOCKERHUB_ACCESS_TOKEN" | docker login -u tabulario --password-stdin
 
+      # The provenance attestation is the one docker/build-push-action added by default for a public repository.
       - name: Build and Push
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         if: ${{ github.ref_name == 'main' }}
         env:
           IMAGE_TAG: ${{ inputs.tag }}
-        with:
-          context: spark/
-          file: spark/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: tabulario/spark-iceberg:latest,tabulario/spark-iceberg:${{ inputs.tag }}
+        run: |
+          docker buildx build spark/ \
+            --file spark/Dockerfile \
+            --platform linux/amd64,linux/arm64 \
+            --attest "type=provenance,mode=max,builder-id=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
+            --push \
+            --tag tabulario/spark-iceberg:latest \
+            --tag "tabulario/spark-iceberg:${IMAGE_TAG}"
 
       - name: Build and Push
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         if: ${{ github.ref_name != 'main' }}
         env:
           IMAGE_TAG: ${{ inputs.tag }}
-        with:
-          context: spark/
-          file: spark/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: tabulario/spark-iceberg:${{ inputs.tag }}
+        run: |
+          docker buildx build spark/ \
+            --file spark/Dockerfile \
+            --platform linux/amd64,linux/arm64 \
+            --attest "type=provenance,mode=max,builder-id=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}" \
+            --push \
+            --tag "tabulario/spark-iceberg:${IMAGE_TAG}"
+
+      - name: Logout from Docker Hub
+        if: always()
+        run: docker logout
