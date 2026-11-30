@@ -40,7 +40,8 @@ services:
       - 10000:10000
       - 10001:10001
   rest:
-    image: apache/iceberg-rest-fixture
+    # Keep in sync with ICEBERG_VERSION in spark/Dockerfile
+    image: apache/iceberg-rest-fixture:1.8.1@sha256:8921def9ab4e42df83972ee9d228d3d2c275100b55e6127cdf811b1f6bc53f72
     container_name: iceberg-rest
     networks:
       iceberg_net:
@@ -54,7 +55,7 @@ services:
       - CATALOG_IO__IMPL=org.apache.iceberg.aws.s3.S3FileIO
       - CATALOG_S3_ENDPOINT=http://minio:9000
   minio:
-    image: cgr.dev/chainguard/minio:latest
+    image: cgr.dev/chainguard/minio:latest@sha256:37919418497f2f8ac6ef5c18760fcd01d1c8f2d17d36723fae0cb2fae67d8093
     container_name: minio
     environment:
       - MINIO_ROOT_USER=admin
@@ -71,7 +72,7 @@ services:
   mc:
     depends_on:
       - minio
-    image: amazon/aws-cli:2.40.2
+    image: amazon/aws-cli:2.40.2@sha256:acc32af784911165a8e78b63950625d174ba79b800a66a436c974689c87cd755
     container_name: mc
     networks:
       iceberg_net:
